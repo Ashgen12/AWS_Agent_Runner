@@ -4,6 +4,10 @@ A durable, idempotent, AWS-native workflow orchestrator for human-in-the-loop ag
 
 Built as a take-home assessment, this project implements a resilient orchestration pipeline using **AWS Step Functions**, **AWS Lambda**, and **DynamoDB**. It allows a multi-step LLM-agent pipeline to pause execution indefinitely, request human input, gracefully stop, and resume without repeating completed steps (double-side effects).
 
+## Demo Video
+A full 2-5 minute walkthrough of the system is available in the [`demo/`](demo/) directory:
+* [▶️ Watch Demo Video (`demo/AWS_Agent_Runner.mp4`)](demo/AWS_Agent_Runner.mp4)
+
 ## Architecture
 - **AWS Step Functions**: The core orchestrator. Uses `.waitForTaskToken` to suspend the pipeline indefinitely for human input at zero compute cost.
 - **Amazon DynamoDB**: The single source of truth. Handles idempotency (via `ConditionExpression` locks), state versioning, and stores pending human requests.
