@@ -1,0 +1,7 @@
+{
+  "app": "..\\\\Ash_AWS\\\\Scripts\\\\python.exe app.py",
+  "context": {
+    "stage": "demo",
+    "region": "us-east-1"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "rec-1001",
+  "name": "  acme supplies  ",
+  "amount": 4210.5,
+  "tags": ["wholesale", "eu", "priority"],
+  "needs_approval": true
+}

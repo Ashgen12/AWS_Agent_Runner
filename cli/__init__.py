@@ -1,0 +1,1 @@
+"""CLI package. Run as ``python -m cli`` (see __main__.py)."""

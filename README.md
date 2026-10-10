@@ -1,89 +1,88 @@
-# Take-Home Assessment: Pausable Agent Runner on AWS
+# Pausable Agent Runner (AWS)
 
-Thanks for your interest in joining us as a Founding Engineer. This is a **greenfield** exercise: there is no starter code and no prescribed architecture. You decide the design, the AWS services and the tech stack.
+A durable, idempotent, AWS-native workflow orchestrator for human-in-the-loop agent interactions. 
 
-You are **expected and encouraged** to build this with Claude Code, Codex or similar agentic tools. We evaluate the result *and* how well you work with these tools.
+Built as a take-home assessment, this project implements a resilient orchestration pipeline using **AWS Step Functions**, **AWS Lambda**, and **DynamoDB**. It allows a multi-step LLM-agent pipeline to pause execution indefinitely, request human input, gracefully stop, and resume without repeating completed steps (double-side effects).
 
-- **Time budget:** about 4 to 6 hours of focused work. You have up to 7 days to submit.
-- **Languages:** TypeScript and/or Python.
-- **Cost:** keep it within the AWS free tier or a few dollars. A fully local setup (e.g. LocalStack) is acceptable if you explain why.
+## Architecture
+- **AWS Step Functions**: The core orchestrator. Uses `.waitForTaskToken` to suspend the pipeline indefinitely for human input at zero compute cost.
+- **Amazon DynamoDB**: The single source of truth. Handles idempotency (via `ConditionExpression` locks), state versioning, and stores pending human requests.
+- **AWS Lambda**: The compute layer executing deterministic step logic.
+- **AWS CDK**: Infrastructure as Code (Python).
 
----
+## Features
+- **Strict Idempotency**: Resuming a pipeline starts a new Step Function execution, but dynamically skips previously completed steps by checking the DynamoDB ledger.
+- **Clean Agent Seam**: The orchestrator has no knowledge of LLMs; the agent backend sits behind an `AgentBackend` Python Protocol, defaulting to a programmatic stub.
+- **Durable Suspension**: Workflows can wait days for human input.
+- **Graceful Abortion**: Operators can stop runs entirely, cleanly halting pending Step Function Task Tokens.
 
-## The problem
+## Project Structure
+- `src/runner/`: Core domain logic, orchestration, and AWS Lambda Handlers.
+- `infra/`: AWS CDK application.
+- `cli/`: Rich command-line interface for human operators.
+- `tests/`: 33 passing Pytest unit/integration tests validating edge cases.
+- `docs/`: In-depth architecture design and AI-agent workflow documentation.
 
-Build an **agent runner pipeline on AWS**: a system that executes a multi-step job, where at least one step is an "agent" (an LLM call or a stub behind an LLM-shaped interface) that can decide it needs a human.
+## How to Run the Demo
 
-The runner must support these operations:
+**1. Install Local Dependencies**
+If this is your first time opening the project, install the dependencies and link the source code:
+```powershell
+python -m pip install -r requirements.txt
+python -m pip install -e .
+```
 
-| Operation | Expected behaviour |
-| --- | --- |
-| **Start** | Start a run of a pipeline with some input. Returns a run ID. |
-| **Request human input** | A step can pause the run and ask a human a question. The pending request must be discoverable. |
-| **Submit human decision** | A human answers; the run continues from where it paused, using the answer. |
-| **Stop** | An operator can stop a run at any point, including while it is waiting for a human. State is preserved. |
-| **Resume** | A stopped or failed run continues without redoing completed steps and without repeating side effects. |
-| **Status** | Show a run's current step, state, pending requests and history. |
+**2. Deploy Infrastructure (AWS CDK)**
+Deploy the backend to your own AWS account using the CDK CLI:
+```powershell
+cd infra
+npx cdk synth --context stage=demo
+npx cdk deploy --context stage=demo --require-approval never
+cd ..
+```
+*(After deployment, AWS CDK will print the stack outputs to your terminal. You will need these for the next step).*
 
-What the pipeline actually *does* is up to you. Keep the business logic trivial (e.g. three or four steps that transform some JSON, with one agent step that sometimes asks for approval). The interesting part is the runner, not the workload.
+**3. Set your AWS Environment Variables**
+Tell the CLI where your deployed AWS resources are (replace with your actual CDK outputs):
+```powershell
+$env:RUNNER_TABLE="<YOUR_TABLE_NAME_HERE>"
+$env:RUNNER_STATE_MACHINE_ARN="<YOUR_STATE_MACHINE_ARN_HERE>"
+```
 
-### What we care about
+**4. Start a run**
+```powershell
+python -m cli start examples/sample_input.json
+```
+*(Copy the `run_id` returned by this command)*
 
-- A **clear state model** for runs and steps, and where that state lives.
-- **Durability**: a run can wait for a human for hours or days without burning compute.
-- **Idempotency**: retries, duplicate human answers and resumes must not cause double side effects.
-- A **clean seam** between orchestration and agent logic, so a real LLM can be plugged in.
-- **Infrastructure as code**, deployable in one or two commands, with a teardown.
-- **Tests** for the parts that matter most.
-- A simple way to drive it: CLI, small HTTP API or scripts. No UI required.
+**5. Check status**
+```powershell
+python -m cli status <run_id>
+```
+*(You will see it enter `WAITING_FOR_INPUT` when the agent needs a human)*
 
-### Out of scope
+**6. Stop the run (Operator Abort)**
+```powershell
+python -m cli stop <run_id>
+```
 
-Authentication, a frontend, multi-tenancy and production-grade observability. Mention how you'd approach them, but don't build them.
+**7. Resume the run (Idempotency)**
+```powershell
+python -m cli resume <run_id>
+```
+*(Notice how it skips completed steps and waits for input again!)*
 
----
+**8. Submit Human Decision**
+```powershell
+python -m cli submit <run_id> --answer "approved" --by "operator"
+```
 
-## Working with Claude: required
+**9. Verify Completion**
+```powershell
+python -m cli status <run_id>
+```
 
-We want to see how you set up and steer an agentic coding workflow, following [Anthropic's Claude Code best practices](https://www.anthropic.com/engineering/claude-code-best-practices).
-
-Your repository must include:
-
-1. **`CLAUDE.md`** (and/or `AGENTS.md` for Codex) – project context, conventions, commands and guardrails for the agent. Keep it current as the project evolves.
-2. **At least one custom skill** in `.claude/skills/<skill-name>/SKILL.md` – reusable know-how for this project (for example: how to add a new pipeline step, how to write an idempotent handler, how to deploy and test).
-3. **At least two custom slash commands** in `.claude/commands/` – repeatable workflows you actually used (for example: `/new-step`, `/deploy`, `/test-run`, `/review`).
-4. **Documentation** of all of the above in [`docs/AI_USAGE.md`](docs/AI_USAGE.md): what each skill and command does, why you created it, and an example of using it.
-
-Quality beats quantity. One well-designed skill that you clearly used is worth more than five you never ran.
-
----
-
-## What to submit
-
-A link to a **private GitHub repository** (share access with us), containing:
-
-1. Your code and IaC.
-2. **[`docs/DESIGN.md`](docs/DESIGN.md)** – architecture, state model, how stop / human-in-the-loop / resume work, trade-offs, alternatives considered, what you'd do next.
-3. **[`docs/AI_USAGE.md`](docs/AI_USAGE.md)** – your Claude/Codex workflow, skills, slash commands, and where the tools got it wrong.
-4. **`CLAUDE.md`**, **`.claude/skills/`** and **`.claude/commands/`** as described above.
-5. A short **demo**: a 2 to 5 minute recording or a scripted walkthrough showing start → pause for human input → stop → resume → submit decision → completed.
-6. Your **git history**, kept intact. We read it.
-
-## How we evaluate
-
-| Area | What we look for |
-| --- | --- |
-| Correctness | Stop, human-in-the-loop and resume work, including edge cases (stop while waiting, answer submitted twice, resume after a failure). |
-| Design | Sensible, well-argued AWS choices; clear state model; idempotency; clean separation of concerns. |
-| Pragmatism | Scope fits the time budget. Simple where it can be, careful where it must be. |
-| Code quality | Readable code, meaningful tests, deployable IaC. |
-| Communication | Crisp docs with explicit trade-offs and assumptions. |
-| Agentic workflow | Thoughtful CLAUDE.md, useful skills and slash commands, honest account of where AI helped and where you corrected it. |
-
-In the follow-up interview you'll walk us through your solution and extend it live with your AI tools of choice.
-
-## Questions
-
-If something is unclear, make a reasonable assumption, write it down in `DESIGN.md`, and move on. You can also email us; we reply within a working day.
-
-Good luck, and have fun with it.
+## Documentation
+- [`docs/DESIGN.md`](docs/DESIGN.md) - Full architectural overview, state models, and trade-offs.
+- [`docs/AI_USAGE.md`](docs/AI_USAGE.md) - My AI pair-programming workflow, skill usage, and lessons learned.
+- `CLAUDE.md` / `.claude/` - The AI guidelines and custom skills developed for this repo.

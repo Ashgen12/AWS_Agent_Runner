@@ -1,0 +1,1 @@
+"""Lambda entrypoints. Thin adapters: parse event -> call library -> return."""
